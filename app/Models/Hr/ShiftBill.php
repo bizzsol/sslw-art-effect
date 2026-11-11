@@ -1,3 +1,3 @@
 <?php
-bolt_decrypt( __FILE__ , 'WSKvip'); return 0;
-##!!!##Tk6ypbGpt7Slp6lkhbS0oJGzqKmwt6CMtn9OTrm3qWSNsLC5sa2ypbipoIiluKWmpbepoImws7W5qbK4oJGzqKmwf05Op7Clt7dkl6ytqriGrbCwZKm8uKmyqLdkkbOoqbBOv05NtLazuKmnuKmoZGi4paawqWSBZGustqO3rK2quKOmrbCwt2t/Tk20trO4qae4qahkaLS2rbGltr2Pqb1kgWRrrahrf05kZGRktLazuKmnuKmoZGiruaW2qKmoZIFkn6F/Tk5kZGRktLazuKmnuKmoZGiopbipt2SBZJ9OZGRkZGRkZGRrp7appbipqKOluGtwZGu5tKiluKmoo6W4a05kZGRkoX9OwU4=
+bolt_decrypt( __FILE__ , '1SF6P7'); return 0;
+##!!!##kZH16PTs+vfo6uynyPf349T26+zz+uPP+cKRkfz67KfQ8/P89PD16Pvs48vo++jp6Prs48zz9vj87PX749T26+zzwpGR6vPo+vqn2u/w7fvJ8PPzp+z/++z16/qn1Pbr7PORApGQ9/n2++zq++zrp6v76Onz7KfEp67v+eb67/Dt++bp8PPz+q7CkZD3+fb77Or77Ounq/f58PTo+QDS7ACnxKeu8OuuwpGnp6en9/n2++zq++zrp6vu/Oj56+zrp8Sn4uTCkZGnp6en9/n2++zq++zrp6vr6Pvs+qfEp+KRp6enp6enp6eu6vns6Pvs6+bo+66zp6789+vo++zr5uj7rpGnp6en5MKRBJE=

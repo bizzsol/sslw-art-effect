@@ -1,3 +1,3 @@
 <?php
-bolt_decrypt( __FILE__ , '6t55eH'); return 0;
-##!!!##y8svIi4mNDEiJCbhAjExHQ4wJSYtNB0JM/zLyzY0JuEKLS02LiovIjUmHQUiNSIjIjQmHQYtMDI2Ji81HQ4wJSYt/MvLJC0iNDThFCYzNyokJgMwMCzhJjk1Ji8lNOEOMCUmLcs8y+Hh4eExMzA1JiQ1JiXh5TUiIy0m/uHh6CkzIDQmMzcqJCYgIzAwLOj8y+Hh4eHL4eHh4TE2Iy0qJOHlNSouJjQ1Ii4xNP7hJyItNCb8yz7L
+bolt_decrypt( __FILE__ , 'vFCe5k'); return 0;
+##!!!##Dg5yZXFpd3RlZ2kkRXR0YFFzaGlwd2BMdj8ODnl3aSRNcHB5cW1yZXhpYEhleGVmZXdpYElwc3V5aXJ4YFFzaGlwPw4OZ3Bld3ckV2l2em1naUZzc28kaXx4aXJodyRRc2hpcA5/DiQkJCR0dnN4aWd4aWgkKHhlZnBpQSQkK2x2Y3dpdnptZ2ljZnNzbys/DiQkJCQOJCQkJHR5ZnBtZyQoeG1xaXd4ZXF0d0EkamVwd2k/DoEO
