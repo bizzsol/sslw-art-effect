@@ -1,3 +1,3 @@
 <?php
-bolt_decrypt( __FILE__ , 'AVX200'); return 0;
-##!!!##i4vv4u7m9PHi5OahwvHx3c7w5ebt9N3J87yLi/b05qHK7e327urv4vXm3cXi9eLj4vTm3cbt8PL25u/13c7w5ebtvIuL5O3i9PShxPeh5vn15u/l9KHO8OXm7Yv8i6GhoaGwsIv+iw==
+bolt_decrypt( __FILE__ , 'nuWgOx'); return 0;
+##!!!##cnLWydXN29jJy82IqdjYxLXXzM3U28Sw2qNyct3bzYix1NTd1dHWydzNxKzJ3MnKydvNxK3U19ndzdbcxLXXzM3Uo3Jyy9TJ29uIq96IzeDczdbM24i118zN1HLjcoiIiIiXl3Llcg==
