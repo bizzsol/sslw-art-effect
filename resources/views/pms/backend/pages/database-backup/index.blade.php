@@ -22,6 +22,10 @@
                             class="btn btn-sm btn-primary text-white" data-toggle="tooltip" title="Create New Backup">
                             <i class="las la-plus"></i> Create New Backup
                         </button>
+                        <button onclick="openChunkedModal()"
+                            class="btn btn-sm btn-warning text-white" data-toggle="tooltip" title="Resumable export that avoids server timeouts">
+                            <i class="las la-bolt"></i> Chunked Export
+                        </button>
                         <button onclick="document.getElementById('importBackupModal').style.display='block'"
                             class="btn btn-sm btn-success text-white" data-toggle="tooltip" title="Import Backup">
                             <i class="las la-upload"></i> Import Backup
@@ -305,6 +309,70 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chunked Export Modal -->
+    <div id="chunkedBackupModal" class="modal" style="display: none;">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" onclick="closeChunkedModal()">&times;</button>
+                    <h4 class="modal-title"><i class="las la-bolt"></i> Chunked Export (no timeouts)</h4>
+                </div>
+                <div class="modal-body">
+                    <div id="chunkedOptions">
+                        <p class="text-muted">
+                            Exports in small time-boxed steps driven by this page, so a slow server or short
+                            request limit can't kill it. Keep this tab open; if it is interrupted you can resume.
+                            The result is a normal <code>.sql.gz</code> in the list below.
+                        </p>
+                        <div class="form-group">
+                            <label for="chunked-name"><strong>Name (optional)</strong></label>
+                            <input type="text" id="chunked-name" class="form-control" placeholder="e.g. before_release">
+                        </div>
+                        <div class="radio"><label><input type="radio" name="chunked_mode" value="full" checked>
+                            <strong>Full</strong> (all tables, skip transaction_logs / entry_logs data)</label></div>
+                        <div class="radio"><label><input type="radio" name="chunked_mode" value="without_entries">
+                            <strong>All tables without entries &amp; logs</strong></label></div>
+                        <div class="radio"><label><input type="radio" name="chunked_mode" value="entries_only">
+                            <strong>Entries only</strong> (one fiscal year)</label></div>
+                        <div class="form-group" id="chunkedFyGroup" style="display:none; margin-left: 20px;">
+                            <select id="chunked-fy" class="form-control">
+                                @foreach($fiscalYears as $fy)
+                                    <option value="{{ $fy->id }}">{{ $fy->title }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="radio"><label><input type="radio" name="chunked_mode" value="logs">
+                            <strong>Logs only</strong> (transaction_logs &amp; entry_logs)</label></div>
+                        <div class="checkbox">
+                            <label><input type="checkbox" id="chunked-scrub" checked>
+                                Blank <code>users.token</code> (plaintext SSO credential) in the export</label>
+                        </div>
+                    </div>
+                    <div id="chunkedProgress" style="display:none;">
+                        <h5 class="text-center" id="chunkedMessage">Starting...</h5>
+                        <div class="progress" style="height: 25px;">
+                            <div id="chunkedBar" class="progress-bar progress-bar-striped active" style="width:0%;">0%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" id="btnChunkedCancel" onclick="cancelChunked()">
+                        <i class="las la-times"></i> Close
+                    </button>
+                    <button type="button" class="btn btn-default" id="btnChunkedDiscard" style="display:none;" onclick="discardChunked()">
+                        <i class="las la-trash"></i> Discard unfinished export
+                    </button>
+                    <button type="button" class="btn btn-info" id="btnChunkedResume" style="display:none;" onclick="resumeChunked()">
+                        <i class="las la-redo"></i> Resume previous export
+                    </button>
+                    <button type="button" class="btn btn-warning" id="btnChunkedStart" onclick="startChunked()">
+                        <i class="las la-bolt"></i> Start Export
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -622,6 +690,164 @@
 
         // Check for active jobs on page load
         document.addEventListener('DOMContentLoaded', checkActiveJobs);
+
+        // ---------- Chunked (resumable) export ----------
+        var CHUNK_URLS = {
+            start: '{{ route("pms.backups.chunk.start") }}',
+            step: '{{ route("pms.backups.chunk.step") }}',
+            cancel: '{{ route("pms.backups.chunk.cancel") }}'
+        };
+        var CHUNK_KEY = 'sslzChunkedExportJob';
+        var chunkRunning = false;
+        var chunkStop = false;
+
+        document.querySelectorAll('input[name="chunked_mode"]').forEach(function (r) {
+            r.addEventListener('change', function () {
+                document.getElementById('chunkedFyGroup').style.display =
+                    (this.value === 'entries_only' && this.checked) ? 'block' : 'none';
+            });
+        });
+
+        function chunkSleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+        async function chunkPost(url, body) {
+            var lastErr;
+            for (var attempt = 0; attempt < 5; attempt++) {
+                if (chunkStop) throw new Error('Stopped');
+                try {
+                    var r = await fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(body || {})
+                    });
+                    var data = null;
+                    try { data = await r.json(); } catch (e) {}
+                    if (r.status === 409) { await chunkSleep(2000); attempt--; continue; } // previous step still running
+                    if (r.status === 422 || (data && data.status === 'error' && r.status !== 504 && r.status < 500)) {
+                        throw new Error(data && data.message ? data.message : 'Request rejected');
+                    }
+                    if (!r.ok || !data) {
+                        // 5xx / gateway timeout / HTML error page: the server keeps its cursor, so just retry
+                        if (data && data.message && r.status === 500) throw new Error(data.message);
+                        throw new Error('HTTP ' + r.status);
+                    }
+                    return data;
+                } catch (e) {
+                    lastErr = e;
+                    if (/Stopped|rejected|not found|Invalid/.test(e.message)) throw e;
+                    await chunkSleep(1500 * (attempt + 1));
+                }
+            }
+            throw lastErr;
+        }
+
+        function chunkUI(pct, msg, striped) {
+            var bar = document.getElementById('chunkedBar');
+            bar.style.width = pct + '%';
+            bar.innerText = pct + '%';
+            bar.className = 'progress-bar ' + (striped === false ? 'progress-bar-success' : 'progress-bar-striped active');
+            document.getElementById('chunkedMessage').innerText = msg;
+        }
+
+        function chunkShow(running) {
+            document.getElementById('chunkedOptions').style.display = running ? 'none' : 'block';
+            document.getElementById('chunkedProgress').style.display = running ? 'block' : 'none';
+            document.getElementById('btnChunkedStart').style.display = running ? 'none' : 'inline-block';
+            document.getElementById('btnChunkedResume').style.display = 'none';
+            document.getElementById('btnChunkedDiscard').style.display = 'none';
+        }
+
+        function openChunkedModal() {
+            document.getElementById('chunkedBackupModal').style.display = 'block';
+            if (!chunkRunning) {
+                chunkShow(false);
+                var saved = localStorage.getItem(CHUNK_KEY);
+                document.getElementById('btnChunkedResume').style.display = saved ? 'inline-block' : 'none';
+                document.getElementById('btnChunkedDiscard').style.display = saved ? 'inline-block' : 'none';
+            }
+        }
+
+        function closeChunkedModal() {
+            document.getElementById('chunkedBackupModal').style.display = 'none';
+        }
+
+        function cancelChunked() {
+            // Closing while running just stops this tab's loop; the job stays resumable.
+            chunkStop = true;
+            closeChunkedModal();
+        }
+
+        function discardChunked() {
+            var job = localStorage.getItem(CHUNK_KEY);
+            localStorage.removeItem(CHUNK_KEY);
+            if (job) chunkPost(CHUNK_URLS.cancel, { job: job }).catch(function () {});
+            document.getElementById('btnChunkedResume').style.display = 'none';
+            document.getElementById('btnChunkedDiscard').style.display = 'none';
+        }
+
+        async function startChunked() {
+            var mode = document.querySelector('input[name="chunked_mode"]:checked').value;
+            chunkShow(true);
+            chunkUI(0, 'Preparing schema...');
+            chunkStop = false;
+            try {
+                var s = await chunkPost(CHUNK_URLS.start, {
+                    mode: mode,
+                    name: document.getElementById('chunked-name').value,
+                    fiscal_year_id: mode === 'entries_only' ? [document.getElementById('chunked-fy').value] : [],
+                    scrub: document.getElementById('chunked-scrub').checked ? 1 : 0
+                });
+                localStorage.setItem(CHUNK_KEY, s.job);
+                await runChunked(s.job);
+            } catch (e) {
+                chunkFailed(e);
+            }
+        }
+
+        async function resumeChunked() {
+            var job = localStorage.getItem(CHUNK_KEY);
+            if (!job) return;
+            chunkShow(true);
+            chunkStop = false;
+            chunkUI(0, 'Resuming...');
+            try { await runChunked(job); } catch (e) { chunkFailed(e); }
+        }
+
+        async function runChunked(job) {
+            chunkRunning = true;
+            try {
+                while (true) {
+                    var r = await chunkPost(CHUNK_URLS.step, { job: job });
+                    if (r.status === 'done') {
+                        localStorage.removeItem(CHUNK_KEY);
+                        var mb = (r.size / 1048576).toFixed(1);
+                        chunkUI(100, r.message + ' (' + r.filename + ', ' + mb + ' MB)', false);
+                        showBanner(r.errors && r.errors.length ? 'warning' : 'success', 'Chunked export completed: ' + r.filename, false);
+                        notifyUser('Backup completed', r.filename);
+                        setTimeout(function () { window.location.reload(); }, r.errors && r.errors.length ? 8000 : 2000);
+                        return;
+                    }
+                    chunkUI(r.percent || 0, r.message || 'Working...');
+                }
+            } finally {
+                chunkRunning = false;
+            }
+        }
+
+        function chunkFailed(e) {
+            if (e && e.message === 'Stopped') return;
+            chunkRunning = false;
+            chunkUI(0, 'Stopped: ' + (e && e.message ? e.message : e) + ' — the export is saved, press Resume to continue.', true);
+            var bar = document.getElementById('chunkedBar');
+            bar.className = 'progress-bar progress-bar-danger';
+            var saved = localStorage.getItem(CHUNK_KEY);
+            document.getElementById('btnChunkedResume').style.display = saved ? 'inline-block' : 'none';
+            document.getElementById('btnChunkedDiscard').style.display = saved ? 'inline-block' : 'none';
+        }
 
         // Run queue worker
         function runQueueWorker() {
